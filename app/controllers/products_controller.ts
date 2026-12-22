@@ -1,5 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import Product from '#models/product'
+import Company from '#models/company'
+import { getPlanConfig } from '#services/plan_limits'
 import {
   deleteOrphanUploadIfUnused,
   persistDataUrlIfNeeded,
@@ -59,6 +61,25 @@ export default class ProductsController {
 
     if (user.role !== 'admin' && !companyId) {
       return response.forbidden({ message: 'Usuário sem empresa vinculada.' })
+    }
+
+    if (user.role !== 'admin' && companyId) {
+      const company = await Company.find(companyId)
+      if (company) {
+        const plan = getPlanConfig(company.planName)
+        if (plan.maxOwnProducts && plan.maxOwnProducts > 0) {
+          const countRow = await Product.query()
+            .where('company_id', companyId)
+            .count('* as total')
+            .first()
+          const currentCount = Number(countRow?.$extras.total || 0)
+          if (currentCount >= plan.maxOwnProducts) {
+            return response.forbidden({
+              message: `Limite de produtos próprios do plano ${plan.name} atingido (${plan.maxOwnProducts}). Você pode continuar usando o Catálogo Global ou fazer upgrade.`,
+            })
+          }
+        }
+      }
     }
 
     const imageUrl = (await persistDataUrlIfNeeded(payload.imageUrl)) || payload.imageUrl

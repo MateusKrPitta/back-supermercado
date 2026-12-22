@@ -1,7 +1,10 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import hash from '@adonisjs/core/services/hash'
+import { DateTime } from 'luxon'
 import Company from '#models/company'
 import User from '#models/user'
+import Flyer from '#models/flyer'
+import Product from '#models/product'
 import { serializeCompany, serializeUser } from '#services/auth_serializer'
 import {
   deleteOrphanUploadIfUnused,
@@ -13,9 +16,29 @@ export default class ProfileController {
     const user = auth.getUserOrFail()
     const company = user.companyId ? await Company.find(user.companyId) : null
 
+    let usage: { flyersLast7Days: number; totalFlyers: number; ownProducts: number } | null = null
+    if (company) {
+      const sevenDaysAgo = DateTime.now().minus({ days: 7 }).toSQL()
+      const [weekRow, totalFlyersRow, ownProductsRow] = await Promise.all([
+        Flyer.query()
+          .where('company_id', company.id)
+          .where('created_at', '>=', sevenDaysAgo!)
+          .count('* as total')
+          .first(),
+        Flyer.query().where('company_id', company.id).count('* as total').first(),
+        Product.query().where('company_id', company.id).count('* as total').first(),
+      ])
+      usage = {
+        flyersLast7Days: Number(weekRow?.$extras.total || 0),
+        totalFlyers: Number(totalFlyersRow?.$extras.total || 0),
+        ownProducts: Number(ownProductsRow?.$extras.total || 0),
+      }
+    }
+
     return response.ok({
       user: serializeUser(user),
       company: company ? serializeCompany(company) : null,
+      usage,
     })
   }
 

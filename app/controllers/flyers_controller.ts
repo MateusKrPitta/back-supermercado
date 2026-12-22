@@ -1,9 +1,11 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
 import { randomBytes } from 'node:crypto'
+import { DateTime } from 'luxon'
 import Flyer from '#models/flyer'
 import Company from '#models/company'
 import Theme from '#models/theme'
+import { getPlanConfig } from '#services/plan_limits'
 import {
   deleteOrphanUploadIfUnused,
   persistDataUrlIfNeeded,
@@ -148,16 +150,42 @@ export default class FlyersController {
       return response.forbidden({ message: 'Usuário sem empresa vinculada.' })
     }
 
-    // Verifica limite de encartes do plano da empresa
+    // Verifica limites e recursos do plano da empresa
     if (user.role !== 'admin' && companyId) {
       const company = await Company.find(companyId)
-      if (company?.maxFlyers && company.maxFlyers > 0) {
-        const countRow = await Flyer.query().where('company_id', companyId).count('* as total').first()
-        const currentCount = Number(countRow?.$extras.total || 0)
-        if (currentCount >= company.maxFlyers) {
+      if (company) {
+        const plan = getPlanConfig(company.planName)
+
+        if (payload.format === 'STORY_1080x1920' && !plan.features.allowStory) {
           return response.forbidden({
-            message: `Limite de encartes do plano atingido (${company.maxFlyers}). Entre em contato com o administrador para ampliar seu plano.`,
+            message: `O formato Story está disponível a partir do plano Profissional. Seu plano atual é ${plan.name}.`,
           })
+        }
+
+        if (company.maxFlyers && company.maxFlyers > 0) {
+          const totalRow = await Flyer.query()
+            .where('company_id', companyId)
+            .count('* as total')
+            .first()
+          const totalCount = Number(totalRow?.$extras.total || 0)
+          if (totalCount >= company.maxFlyers) {
+            return response.forbidden({
+              message: `Limite total de encartes do plano atingido (${company.maxFlyers}). Entre em contato com o administrador para ampliar seu plano.`,
+            })
+          }
+        } else if (plan.maxFlyersPerWeek && plan.maxFlyersPerWeek > 0) {
+          const sevenDaysAgo = DateTime.now().minus({ days: 7 }).toSQL()
+          const weekRow = await Flyer.query()
+            .where('company_id', companyId)
+            .where('created_at', '>=', sevenDaysAgo!)
+            .count('* as total')
+            .first()
+          const weekCount = Number(weekRow?.$extras.total || 0)
+          if (weekCount >= plan.maxFlyersPerWeek) {
+            return response.forbidden({
+              message: `Limite semanal do plano ${plan.name} atingido (${plan.maxFlyersPerWeek} encartes por semana). Faça upgrade para o plano Profissional ou Premium.`,
+            })
+          }
         }
       }
     }
@@ -379,6 +407,18 @@ export default class FlyersController {
 
     const nextPublic =
       request.input('isPublic') !== undefined ? Boolean(request.input('isPublic')) : true
+
+    if (nextPublic && user.role !== 'admin' && user.companyId) {
+      const company = await Company.find(user.companyId)
+      if (company) {
+        const plan = getPlanConfig(company.planName)
+        if (!plan.features.allowPublicLink) {
+          return response.forbidden({
+            message: `Link Público e QR Code estão disponíveis a partir do plano Profissional. Seu plano atual é ${plan.name}.`,
+          })
+        }
+      }
+    }
 
     if (nextPublic && !flyer.publicSlug) {
       flyer.publicSlug = makeSlug(flyer.title)

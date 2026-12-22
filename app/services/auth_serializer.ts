@@ -1,5 +1,6 @@
 import type User from '#models/user'
 import type Company from '#models/company'
+import { getPlanConfig } from '#services/plan_limits'
 
 export function serializeUser(user: User) {
   return {
@@ -16,6 +17,7 @@ export function serializeUser(user: User) {
 }
 
 export function serializeCompany(company: Company) {
+  const planConfig = getPlanConfig(company.planName)
   return {
     id: company.id,
     name: company.name,
@@ -26,7 +28,8 @@ export function serializeCompany(company: Company) {
     businessHours: company.businessHours,
     serviceBadge: company.serviceBadge,
     isActive: Boolean(company.isActive),
-    planName: company.planName || 'Mensal',
+    planName: company.planName || planConfig.name,
+    planConfig,
     expiresAt: company.expiresAt ? String(company.expiresAt) : null,
     maxFlyers: company.maxFlyers ?? null,
     isExpired: company.isExpired,
