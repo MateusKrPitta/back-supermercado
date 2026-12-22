@@ -28,6 +28,9 @@ router
     // Autenticação pública
     router.post('auth/login', [AccessTokensController, 'store'])
 
+    // Encarte público (sem autenticação, para clientes finais / QR Code)
+    router.get('public/flyers/:slug', [FlyersController, 'showPublic'])
+
     // Rotas autenticadas (Admin e Empresas)
     router
       .group(() => {
@@ -60,6 +63,7 @@ router
         router.put('flyers/:id', [FlyersController, 'update'])
         router.delete('flyers/:id', [FlyersController, 'destroy'])
         router.post('flyers/:id/duplicate', [FlyersController, 'duplicate'])
+        router.post('flyers/:id/publish-public', [FlyersController, 'publishPublic'])
 
         // Upload de Imagens
         router.post('uploads', [UploadsController, 'store'])

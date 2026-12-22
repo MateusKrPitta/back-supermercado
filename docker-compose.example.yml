@@ -1,0 +1,24 @@
+# Exemplo de deploy em VPS com Docker Compose (SQLite + Uploads persistentes)
+services:
+  backend:
+    build: .
+    container_name: superofertas-backend
+    restart: unless-stopped
+    ports:
+      - "3333:3333"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3333
+      LOG_LEVEL: info
+      APP_KEY: "TROQUE_POR_UMA_CHAVE_GERADA_COM_NODE_ACE_GENERATE_KEY"
+      APP_URL: "https://api.seudominio.com.br"
+      SESSION_DRIVER: cookie
+      CORS_ORIGIN: "https://app.seudominio.com.br"
+    volumes:
+      - superofertas_db:/app/database
+      - superofertas_uploads:/app/public/uploads
+
+volumes:
+  superofertas_db:
+  superofertas_uploads:

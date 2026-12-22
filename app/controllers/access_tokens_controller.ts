@@ -31,6 +31,12 @@ export default class AccessTokensController {
           message: 'O acesso desta empresa está desativado. Entre em contato com o administrador.',
         })
       }
+      if (user.role !== 'admin' && company && company.isExpired) {
+        return response.forbidden({
+          message:
+            'A assinatura desta empresa venceu. Entre em contato com o administrador para renovar.',
+        })
+      }
     }
 
     const token = await User.accessTokens.create(user)

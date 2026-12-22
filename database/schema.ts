@@ -33,7 +33,7 @@ export class AuthAccessTokenSchema extends BaseModel {
 }
 
 export class CompanySchema extends BaseModel {
-  static $columns = ['address', 'businessHours', 'createdAt', 'document', 'id', 'isActive', 'logoUrl', 'name', 'serviceBadge', 'updatedAt', 'whatsapp'] as const
+  static $columns = ['address', 'businessHours', 'createdAt', 'document', 'expiresAt', 'id', 'isActive', 'logoUrl', 'maxFlyers', 'name', 'planName', 'serviceBadge', 'updatedAt', 'whatsapp'] as const
   $columns = CompanySchema.$columns
   @column()
   declare address: string | null
@@ -43,6 +43,8 @@ export class CompanySchema extends BaseModel {
   declare createdAt: DateTime
   @column()
   declare document: string | null
+  @column.dateTime()
+  declare expiresAt: DateTime | null
   @column({ isPrimary: true })
   declare id: number
   @column()
@@ -50,7 +52,11 @@ export class CompanySchema extends BaseModel {
   @column()
   declare logoUrl: string | null
   @column()
+  declare maxFlyers: number | null
+  @column()
   declare name: string
+  @column()
+  declare planName: string | null
   @column()
   declare serviceBadge: string | null
   @column.dateTime({ autoCreate: true, autoUpdate: true })
@@ -60,7 +66,7 @@ export class CompanySchema extends BaseModel {
 }
 
 export class FlyerSchema extends BaseModel {
-  static $columns = ['address', 'businessHours', 'companyId', 'createdAt', 'customBackground', 'customHeaderImage', 'format', 'id', 'items', 'marketName', 'serviceBadge', 'themeId', 'title', 'updatedAt', 'validityText', 'whatsapp'] as const
+  static $columns = ['address', 'businessHours', 'companyId', 'createdAt', 'customBackground', 'customHeaderImage', 'format', 'id', 'isPublic', 'items', 'marketName', 'publicSlug', 'serviceBadge', 'themeId', 'title', 'updatedAt', 'validityText', 'whatsapp'] as const
   $columns = FlyerSchema.$columns
   @column()
   declare address: string | null
@@ -79,9 +85,13 @@ export class FlyerSchema extends BaseModel {
   @column({ isPrimary: true })
   declare id: number
   @column()
+  declare isPublic: boolean
+  @column()
   declare items: any | null
   @column()
   declare marketName: string | null
+  @column()
+  declare publicSlug: string | null
   @column()
   declare serviceBadge: string | null
   @column()

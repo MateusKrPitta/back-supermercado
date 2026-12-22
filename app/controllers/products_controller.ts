@@ -11,6 +11,7 @@ export default class ProductsController {
     const rawSearch = request.input('q')
     const search = typeof rawSearch === 'string' ? rawSearch.trim() : ''
     const category = request.input('category')
+    const scope = request.input('scope', 'all')
     const all = request.input('all') === '1' || request.input('all') === 'true'
     const safePage = Math.max(1, Number(request.input('page', 1)) || 1)
     const rawLimit = Number(request.input('limit', 10))
@@ -21,6 +22,10 @@ export default class ProductsController {
     // Catálogo de produtos e imagens é compartilhado entre todas as empresas
     if (user.role === 'admin' && request.input('companyId')) {
       query.where('company_id', Number(request.input('companyId')))
+    } else if (scope === 'global') {
+      query.whereNull('company_id')
+    } else if (scope === 'mine' && user.companyId) {
+      query.where('company_id', user.companyId)
     }
 
     if (search) {

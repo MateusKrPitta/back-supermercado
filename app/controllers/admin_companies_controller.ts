@@ -1,5 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
+import { DateTime } from 'luxon'
 import Company from '#models/company'
 import User from '#models/user'
 import Flyer from '#models/flyer'
@@ -31,12 +32,15 @@ export default class AdminCompaniesController {
 
     const totalCompanies = Number(totalCompaniesRow?.$extras.total || 0)
     const activeCompanies = Number(activeCompaniesRow?.$extras.total || 0)
+    const allWithExpiry = await Company.query().whereNotNull('expires_at')
+    const expiredCompanies = allWithExpiry.filter((c) => c.isExpired).length
 
     return response.ok({
       stats: {
         totalCompanies,
         activeCompanies,
         inactiveCompanies: Math.max(0, totalCompanies - activeCompanies),
+        expiredCompanies,
         totalFlyers: Number(totalFlyersRow?.$extras.total || 0),
         totalProducts: Number(totalProductsRow?.$extras.total || 0),
         totalThemes: Number(totalThemesRow?.$extras.total || 0),
@@ -161,6 +165,22 @@ export default class AdminCompaniesController {
             request.input('serviceBadge').trim()
               ? request.input('serviceBadge').trim().slice(0, 120)
               : null,
+          planName:
+            typeof request.input('planName') === 'string' && request.input('planName').trim()
+              ? request.input('planName').trim().slice(0, 60)
+              : 'Mensal',
+          expiresAt: (() => {
+            const raw = request.input('expiresAt')
+            if (typeof raw !== 'string' || !raw.trim()) return null
+            const parsed = DateTime.fromISO(raw.trim())
+            return parsed.isValid ? parsed.endOf('day') : null
+          })(),
+          maxFlyers: (() => {
+            const raw = request.input('maxFlyers')
+            if (raw === null || raw === undefined || raw === '') return null
+            const num = Number(raw)
+            return Number.isFinite(num) && num > 0 ? Math.floor(num) : null
+          })(),
           isActive: request.input('isActive') !== false,
         },
         { client: trx }
@@ -260,6 +280,28 @@ export default class AdminCompaniesController {
     }
     if (request.input('isActive') !== undefined) {
       company.isActive = Boolean(request.input('isActive'))
+    }
+    if (request.input('planName') !== undefined) {
+      const val = request.input('planName')
+      company.planName = typeof val === 'string' && val.trim() ? val.trim().slice(0, 60) : 'Mensal'
+    }
+    if (request.input('expiresAt') !== undefined) {
+      const val = request.input('expiresAt')
+      if (typeof val === 'string' && val.trim()) {
+        const parsed = DateTime.fromISO(val.trim())
+        company.expiresAt = parsed.isValid ? parsed.endOf('day') : null
+      } else {
+        company.expiresAt = null
+      }
+    }
+    if (request.input('maxFlyers') !== undefined) {
+      const val = request.input('maxFlyers')
+      if (val === null || val === '') {
+        company.maxFlyers = null
+      } else {
+        const num = Number(val)
+        company.maxFlyers = Number.isFinite(num) && num > 0 ? Math.floor(num) : null
+      }
     }
 
     const primaryUser = company.users?.[0] || null

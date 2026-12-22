@@ -26,6 +26,10 @@ export function serializeCompany(company: Company) {
     businessHours: company.businessHours,
     serviceBadge: company.serviceBadge,
     isActive: Boolean(company.isActive),
+    planName: company.planName || 'Mensal',
+    expiresAt: company.expiresAt ? String(company.expiresAt) : null,
+    maxFlyers: company.maxFlyers ?? null,
+    isExpired: company.isExpired,
     createdAt: company.createdAt,
     updatedAt: company.updatedAt,
   }

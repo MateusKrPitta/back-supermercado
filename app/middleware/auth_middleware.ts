@@ -30,6 +30,12 @@ export default class AuthMiddleware {
           message: 'O acesso desta empresa está desativado. Entre em contato com o administrador.',
         })
       }
+      if (company.isExpired) {
+        return ctx.response.forbidden({
+          message:
+            'A assinatura desta empresa venceu. Entre em contato com o administrador para renovar.',
+        })
+      }
     }
 
     return next()

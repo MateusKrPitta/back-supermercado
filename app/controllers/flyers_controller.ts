@@ -1,6 +1,9 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
+import { randomBytes } from 'node:crypto'
 import Flyer from '#models/flyer'
+import Company from '#models/company'
+import Theme from '#models/theme'
 import {
   deleteOrphanUploadIfUnused,
   persistDataUrlIfNeeded,
@@ -36,9 +39,23 @@ function toFlyerSummary(flyer: Flyer) {
     totalSlides,
     hasFeaturedCard,
     featuredCardSize,
+    publicSlug: flyer.publicSlug ?? null,
+    isPublic: Boolean(flyer.isPublic),
     createdAt: flyer.createdAt,
     updatedAt: flyer.updatedAt,
   }
+}
+
+function makeSlug(title: string): string {
+  const base = title
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '')
+    .slice(0, 48)
+  const suffix = randomBytes(3).toString('hex')
+  return `${base || 'encarte'}-${suffix}`
 }
 
 export default class FlyersController {
@@ -129,6 +146,20 @@ export default class FlyersController {
 
     if (user.role !== 'admin' && !companyId) {
       return response.forbidden({ message: 'Usuário sem empresa vinculada.' })
+    }
+
+    // Verifica limite de encartes do plano da empresa
+    if (user.role !== 'admin' && companyId) {
+      const company = await Company.find(companyId)
+      if (company?.maxFlyers && company.maxFlyers > 0) {
+        const countRow = await Flyer.query().where('company_id', companyId).count('* as total').first()
+        const currentCount = Number(countRow?.$extras.total || 0)
+        if (currentCount >= company.maxFlyers) {
+          return response.forbidden({
+            message: `Limite de encartes do plano atingido (${company.maxFlyers}). Entre em contato com o administrador para ampliar seu plano.`,
+          })
+        }
+      }
     }
 
     payload.companyId = companyId
@@ -332,5 +363,96 @@ export default class FlyersController {
     })
 
     return response.created(duplicate)
+  }
+
+  async publishPublic({ auth, params, request, response }: HttpContext) {
+    const user = auth.getUserOrFail()
+    const query = Flyer.query().where('id', params.id)
+    if (user.role !== 'admin') {
+      query.where('company_id', user.companyId ?? -1)
+    }
+
+    const flyer = await query.first()
+    if (!flyer) {
+      return response.notFound({ message: 'Encarte não encontrado' })
+    }
+
+    const nextPublic =
+      request.input('isPublic') !== undefined ? Boolean(request.input('isPublic')) : true
+
+    if (nextPublic && !flyer.publicSlug) {
+      flyer.publicSlug = makeSlug(flyer.title)
+    }
+    flyer.isPublic = nextPublic
+    await flyer.save()
+
+    return response.ok({
+      id: flyer.id,
+      isPublic: Boolean(flyer.isPublic),
+      publicSlug: flyer.publicSlug,
+    })
+  }
+
+  async showPublic({ params, response }: HttpContext) {
+    const slug = String(params.slug || '').trim()
+    if (!slug) {
+      return response.notFound({ message: 'Encarte não encontrado' })
+    }
+
+    const flyer = await Flyer.query()
+      .where('public_slug', slug)
+      .where('is_public', true)
+      .first()
+
+    if (!flyer) {
+      return response.notFound({ message: 'Encarte público não encontrado ou desativado.' })
+    }
+
+    const [company, theme] = await Promise.all([
+      flyer.companyId ? Company.find(flyer.companyId) : Promise.resolve(null),
+      flyer.themeId ? Theme.find(flyer.themeId) : Promise.resolve(null),
+    ])
+
+    let parsedItems = flyer.items
+    if (typeof parsedItems === 'string') {
+      try {
+        parsedItems = JSON.parse(parsedItems)
+      } catch {
+        parsedItems = []
+      }
+    }
+
+    return response.ok({
+      flyer: {
+        id: flyer.id,
+        title: flyer.title,
+        format: flyer.format,
+        marketName: flyer.marketName,
+        validityText: flyer.validityText,
+        serviceBadge: flyer.serviceBadge,
+        whatsapp: flyer.whatsapp || company?.whatsapp || '',
+        businessHours: flyer.businessHours || company?.businessHours || '',
+        address: flyer.address || company?.address || '',
+        items: Array.isArray(parsedItems) ? parsedItems : [],
+        publicSlug: flyer.publicSlug,
+        updatedAt: flyer.updatedAt,
+      },
+      company: company
+        ? {
+            name: company.name,
+            logoUrl: company.logoUrl,
+            whatsapp: company.whatsapp,
+            address: company.address,
+            businessHours: company.businessHours,
+          }
+        : null,
+      theme: theme
+        ? {
+            primaryColor: theme.primaryColor,
+            secondaryColor: theme.secondaryColor,
+            badgeColor: theme.badgeColor,
+          }
+        : null,
+    })
   }
 }
